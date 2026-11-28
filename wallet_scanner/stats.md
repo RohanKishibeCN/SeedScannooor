@@ -1,9 +1,9 @@
 ---
 scan_status: "SUCCESS"
-scan_date_utc: "2026-07-27T08:49:39Z"
-duration_seconds: 9871
+scan_date_utc: "2026-11-28T00:02:00Z"
+duration_seconds: 0
 mnemonics_count: 2000
-mnemonics_hash: "087c17a7"
+mnemonics_hash: "bfae559d"
 depth: 5
 chains: [ethereum,solana]
 eth_tokens: [USDT USDC]
@@ -13,13 +13,7 @@ total_addresses_solana: 10000
 etherscan_calls: 20500
 etherscan_calls_limit: 100000
 etherscan_rate_percent: 20.5
-notion_pages_written: -
-notion_failed: -
-passed_threshold: 0
-brute_mnemonics_count: 30000
-brute_passed: 0
-brute_duration_seconds: 0
-brute_prefix: "fault door pride design claw naive raccoon price"
+passed_threshold: 3
 errors: []
 ---
 
@@ -27,9 +21,9 @@ errors: []
 
 ## Run Status
 - **Status**: SUCCESS
-- **Scan Time (UTC)**: 2026-07-27T08:49:39Z
-- **Duration**: 02:44:31
-- **Code Version**: `5fa2c55`
+- **Scan Time (UTC)**: 2026-11-28T00:02:00Z
+- **Duration**: -
+- **Code Version**: `d881397`
 
 ## Configuration
 | Parameter | Value |
@@ -50,33 +44,14 @@ errors: []
 |-------|-------|
 | Derived Addresses (ETH) | 10000 |
 | Derived Addresses (SOL) | 10000 |
-| Passed Threshold | 0 |
-| Pass Rate | 0.000% |
-| Notion Written | - pages |
-| Notion Failed | - |
+| Passed Threshold | 3 |
+| Pass Rate | 0.150% |
 
 ## Output Files
-- JSONL: `-`
+- JSONL: `results/x.jsonl`
 - CSV: `-`
 
 ## Etherscan Errors
 - HTTP 400: 0
 - Timeout: 0
 - Other: 0
-
----
-
-# Brute Force
-
-## Status
-- **Status**: SUCCESS
-- **Scan Time (UTC）**: 2026-07-27T15:26:34Z
-- **Duration**: 06:56:30
-- **Prefix**: fault door pride design claw naive raccoon price
-
-## Results
-| Metric | Value |
-|-------|-------|
-| Mnemonics Scanned | 30000 |
-| Passed Threshold | 0 |
-| Etherscan Usage | 61500 / 100,000 calls |
