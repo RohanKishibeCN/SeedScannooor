@@ -12,7 +12,7 @@ RUN_ID="${RUN_ID:-${1:-}}"
 EXIT_CODE="${EXIT_CODE:-}"
 
 iso_now_utc() { date -u +"%Y-%m-%dT%H:%M:%SZ"; }
-to_epoch() { date -u -d "$1" +%s 2>/dev/null || echo ""; }
+to_epoch() { date -u -d "$1" +%s 2>/dev/null || date -u -j -f "%Y-%m-%dT%H:%M:%SZ" "$1" +%s 2>/dev/null || echo ""; }
 is_iso_utc() { echo "${1:-}" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'; }
 fmt_dur() {
   local s="${1:-}" e="${2:-}"
@@ -139,7 +139,11 @@ mn_lines="-"; mn_mtime="-"; mn_hash="-"
 if [ -f "${MNEMONICS_FILE}" ]; then
   mn_lines="$(wc -l < "${MNEMONICS_FILE}" | tr -d ' ')"
   mn_mtime="$(date -u -r "${MNEMONICS_FILE}" +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || echo "-")"
-  mn_hash="$(sha256sum "${MNEMONICS_FILE}" 2>/dev/null | awk '{print substr($1,1,8)}' || true)"
+  if command -v sha256sum >/dev/null 2>&1; then
+    mn_hash="$(sha256sum "${MNEMONICS_FILE}" 2>/dev/null | awk '{print substr($1,1,8)}' || true)"
+  elif command -v shasum >/dev/null 2>&1; then
+    mn_hash="$(shasum -a 256 "${MNEMONICS_FILE}" 2>/dev/null | awk '{print substr($1,1,8)}' || true)"
+  fi
   if [ -z "${mn_hash}" ]; then mn_hash="-"; fi
 fi
 
@@ -196,7 +200,21 @@ chains="$(detect_chains)"
 eth_tokens="$(detect_eth_tokens)"
 sol_tokens="$(detect_sol_tokens)"
 
-etherscan_total=$((loaded_mnemonics_n * depth * 2 + (loaded_mnemonics_n * depth + 19) / 20))
+# 按实际启用的链与代币数量估算：CLI 对每条助记词的每个 EVM 链调用 ceil(depth/20) 次 balancemulti + depth*token_count 次 tokenbalance
+evm_chain_count="$(printf '%s\n' "${chains}" | tr ',' '\n' | awk '$0=="ethereum"||$0=="bsc"||$0=="polygon"||$0=="arbitrum"||$0=="base"{n++} END{print n+0}')"
+token_count="$(int_or "$(wc -w <<< "${eth_tokens}" | tr -d ' ')" 0)"
+
+addr_eth=0
+addr_sol=0
+IFS=',' read -ra _chain_arr <<< "${chains}"
+for c in "${_chain_arr[@]}"; do
+  case "${c}" in
+    ethereum) addr_eth=$((loaded_mnemonics_n * depth)) ;;
+    solana) addr_sol=$((loaded_mnemonics_n * depth)) ;;
+  esac
+done
+
+etherscan_total=$((evm_chain_count * loaded_mnemonics_n * ((depth + 19) / 20 + depth * token_count)))
 if [ "${etherscan_total}" -le 0 ] 2>/dev/null; then etherscan_total=0; fi
 
 # Calculate duration in seconds for the front matter
@@ -223,8 +241,8 @@ stats_path="${SCRIPT_DIR}/stats.md"
   echo "chains: [${chains}]"
   echo "eth_tokens: [${eth_tokens}]"
   echo "sol_tokens: [${sol_tokens}]"
-  echo "total_addresses_ethereum: $((loaded_mnemonics_n * depth))"
-  echo "total_addresses_solana: $((loaded_mnemonics_n * depth))"
+  echo "total_addresses_ethereum: ${addr_eth}"
+  echo "total_addresses_solana: ${addr_sol}"
   echo "etherscan_calls: ${etherscan_total}"
   echo "etherscan_calls_limit: 100000"
   if [ "${etherscan_total}" -gt 0 ] 2>/dev/null; then
@@ -263,8 +281,8 @@ stats_path="${SCRIPT_DIR}/stats.md"
   echo "## Results"
   echo "| Metric | Value |"
   echo "|-------|-------|"
-  echo "| Derived Addresses (ETH) | $((loaded_mnemonics_n * depth)) |"
-  echo "| Derived Addresses (SOL) | $((loaded_mnemonics_n * depth)) |"
+  echo "| Derived Addresses (ETH) | ${addr_eth} |"
+  echo "| Derived Addresses (SOL) | ${addr_sol} |"
   echo "| Passed Threshold | ${passed_threshold} |"
   echo "| Pass Rate | ${pass_rate} |"
   echo

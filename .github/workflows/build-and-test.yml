@@ -35,3 +35,34 @@ jobs:
 
       - name: Test
         run: npm test
+
+      - name: Test update-stats.sh
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          mkdir -p "$TMP_DIR/wallet_scanner"
+          cp wallet_scanner/update-stats.sh "$TMP_DIR/wallet_scanner/"
+
+          # 1) 日志缺失 Loaded 行（B1 回归）：哨兵 '-' 不得导致算术崩溃
+          cat > "$TMP_DIR/missing.log" <<'EOF'
+          WALLET_SCANNER_RUN_START r1 2026-12-30T00:00:00Z
+          some output without Loaded line
+          WALLET_SCANNER_RUN_END r1 2026-12-30T00:01:00Z exit_code=1
+          EOF
+          LOG_FILE="$TMP_DIR/missing.log" bash "$TMP_DIR/wallet_scanner/update-stats.sh" r1
+          grep -q 'scan_status: "FAILED"' "$TMP_DIR/wallet_scanner/stats.md"
+          grep -q 'etherscan_calls: 0' "$TMP_DIR/wallet_scanner/stats.md"
+
+          # 2) 新格式日志：Loaded=1000, Total scanned=800, Passed=2 → Pass Rate 0.250%
+          cat > "$TMP_DIR/full.log" <<'EOF'
+          WALLET_SCANNER_RUN_START r2 2026-12-30T00:00:00Z
+          Loaded 1000 mnemonics
+          Total mnemonics scanned: 800
+          Passed threshold: 2
+          WALLET_SCANNER_RUN_END r2 2026-12-30T00:01:00Z exit_code=0
+          EOF
+          LOG_FILE="$TMP_DIR/full.log" bash "$TMP_DIR/wallet_scanner/update-stats.sh" r2
+          grep -q 'scan_status: "SUCCESS"' "$TMP_DIR/wallet_scanner/stats.md"
+          grep -q 'Pass Rate | 0.250%' "$TMP_DIR/wallet_scanner/stats.md"

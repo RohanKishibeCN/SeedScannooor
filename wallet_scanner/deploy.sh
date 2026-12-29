@@ -76,18 +76,23 @@ fi
 
 # --- 5. 测试运行 ---
 echo "[5/7] 测试运行（2 条助记词 x depth=2）..."
+TEST_MNEMONIC_FILE="$(mktemp)"
+trap 'rm -f "$TEST_MNEMONIC_FILE"' EXIT
+head -n 2 "$MNEMONIC_FILE" > "$TEST_MNEMONIC_FILE"
+
 node dist/cli.js \
-    --mnemonic-file "$MNEMONIC_FILE" \
+    --mnemonic-file "$TEST_MNEMONIC_FILE" \
     --chains ethereum,solana \
     --depth 2 \
     --output-dir ./results_test \
     && echo "  测试运行成功！" \
     || { echo "  测试运行失败，请检查配置"; exit 1; }
 
-# --- 6. 配置每日调度（北京时间 14:00 = UTC 06:00）---
+# --- 6. 配置每日调度（北京时间 14:05 = UTC 06:05）---
 echo "[6/7] 配置每日调度任务..."
 CRON_FILE="/etc/cron.d/wallet_scanner"
 
+chmod +x "${PROJECT_DIR}/cron-runner.sh"
 cat > "$CRON_FILE" << CRONEOF
 # Wallet Scanner 每日自动扫描
 # 北京时间 14:05 = UTC 06:05
