@@ -58,33 +58,6 @@ export const aggregateResults = (
   };
 };
 
-export const writeJsonOutput = (
-  outputDir: string,
-  results: AggregatedResult[],
-  thresholdUsd: number,
-  scanTime?: string
-): string => {
-  const effectiveScanTime = scanTime ?? getTimestamp();
-  fs.mkdirSync(outputDir, { recursive: true });
-
-  const filename = `${formatFilename()}_scan_results.json`;
-  const filepath = path.join(outputDir, filename);
-
-  const totalScanned = results.length;
-  const passed = results.filter((r) => (r.total_usd_value ?? 0.0) >= thresholdUsd).length;
-
-  const output = {
-    scan_time: effectiveScanTime,
-    threshold_usd: thresholdUsd,
-    total_scanned: totalScanned,
-    passed,
-    results
-  };
-
-  fs.writeFileSync(filepath, JSON.stringify(output, null, 2), "utf-8");
-  return filepath;
-};
-
 export const writeCsvOutput = (
   outputDir: string,
   results: AggregatedResult[],

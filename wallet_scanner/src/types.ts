@@ -10,8 +10,6 @@ export interface TokenConfig {
 export interface Config {
   etherscanApiKey: string;
   heliusRpcUrl: string;
-  notionApiKey: string;
-  notionDatabaseId: string;
   chains: Chain[];
   depth: number;
   outputDir: string;
@@ -56,16 +54,5 @@ export interface AggregatedResult {
   mnemonic_index: number;
   addresses: AggregatedAddressEntry[];
   total_usd_value: number;
-  snapshot_time: string;
-}
-
-export interface NotionPageData {
-  mnemonic_index: number;
-  chain: Chain;
-  address: string;
-  native_balance: number;
-  usdt: number;
-  usdc: number;
-  total_usd: number;
   snapshot_time: string;
 }

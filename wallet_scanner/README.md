@@ -1,51 +1,21 @@
 # Wallet Scanner
 
-轻量级加密货币钱包账户扫描工具，支持 EVM 链（ETH/BSC/Polygon/Arbitrum/Base）+ Solana。
+扫描 BIP-39 助记词在多链上的余额：EVM（经 Etherscan V2 API）+ Solana（经 Helius RPC）。
 
-## 功能特性
+## 实现现状（与旧文档的差异）
 
-- BIP-39 12 词助记词地址派生
-- 多链聚合余额查询（Tatum EVM + Helius Solana），单次调用返回所有代币（含 USDT/USDC）
-- USD 估值阈值过滤（默认 $10）
-- Notion 数据库自动写入
-- JSON/CSV 双格式输出
-- 资源占用轻量（CPU 单核，内存 <500MB）
+- EVM 余额走 **Etherscan V2 单链查询**（`chainid=1`，即 Ethereum 主网），不是 Tatum 聚合接口；`HELIUS_RPC_URL` 只用于 Solana。
+- 输出为 JSONL + CSV（`results/` 目录），无 Notion 写入（Notion 功能已移除）。
+- 无 JSON 输出格式。
+- daemon（`scanner-daemon.ts`）的阈值/间隔/日上限为内置常量，不读配置文件；`config.yaml` 已删除，扫描参数统一由 `.env` 提供。
 
-## 前置准备
+## 已知限制（未修复，见 CODE_REVIEW_2026-11-28.md C 类）
 
-### 1. 注册免费 API
+1. **token 精度查找失效**：USDT/USDC（6 位小数）余额会按 18 位小数解析，结果恒趋近 0，代币价值基本不参与阈值判定。
+2. **多链全部打到 Ethereum**：URL 写死 `chainid=1`，配置里的 BSC/Polygon/Arbitrum/Base 实际查的是 ETH 主网同一批地址。
+3. **Solana 派生路径非标准**：`m/44'/501'/0'/0'/{i}'` 与 Phantom/Sollet 的 `m/44'/501'/0'/0'` 不一致，派生出的地址与主流钱包不同。
 
-| 服务 | 注册地址 | 免费额度 | 说明 |
-|------|---------|---------|------|
-| **Tatum**（EVM 聚合余额） | https://tatum.io/ | 注册后获取 API Key | 支持 ETH/BSC/Polygon/Arbitrum/Base |
-| **Helius**（Solana RPC） | https://helius.xyz/ | 100,000 CU/天 | Dashboard 获取 RPC 端点 |
-| **Notion** | https://www.notion.so/my-integrations | — | 创建 Integration，分享数据库 |
-
-Coingecko 价格 API **无需注册**。
-
-### 免费额度估算（SCAN_DEPTH=10）
-
-| 链 | API | 每日上限 |
-|----|-----|---------|
-| EVM（5 条链） | Tatum | ~1,500 条助记词/天（每条链独立计算） |
-| Solana | Helius | ~4,000 条助记词/天 |
-| **整体瓶颈** | **EVM** | **~1,500 条/天** |
-
-### 2. 创建 Notion 数据库
-
-在 Notion 中新建一个数据库，包含以下字段：
-
-| 字段名 | 类型 | 说明 |
-|--------|------|------|
-| MnemonicIndex | Number | 助记词行号 |
-| WalletAddress | Title | 钱包地址 |
-| Chain | Select | Ethereum/BSC/Polygon/Arbitrum/Base/Solana |
-| CoinBalance | Number | 原生币余额 |
-| USDTBalance | Number | USDT 余额 |
-| USDCBalance | Number | USDC 余额 |
-| TotalUSDValue | Number | 总 USD 估值 |
-| SnapshotTime | Date | 快照时间 |
-| Status | Select | Passed |
+以上三点意味着"命中"几乎只能来自原生币余额。这些属于扫描逻辑缺陷，本仓库当前不修复。
 
 ## 安装
 
@@ -53,88 +23,60 @@ Coingecko 价格 API **无需注册**。
 cd wallet_scanner
 npm ci
 npm run build
-cp .env.example .env
+cp .env.example .env   # 填入 ETHERSCAN_API_KEY 与 HELIUS_RPC_URL
 ```
 
-编辑 `.env` 文件，填入你的 API Key。
+## .env 配置说明（唯一配置来源）
 
-### .env 配置说明
+| 变量 | 必填 | 说明 |
+|------|------|------|
+| `ETHERSCAN_API_KEY` | 是 | Etherscan API Key（免费版 3 calls/sec） |
+| `HELIUS_RPC_URL` | 是 | Solana RPC 端点 |
+| `CHAIN_ETHEREUM` 等 | 否 | 链开关，1=启用；全不启用时默认 ethereum+solana |
+| `SCAN_DEPTH` | 否 | 每条助记词派生地址数，默认 5 |
+| `THRESHOLD_USD` | 否 | 记录阈值，默认 5.0 |
+| `ETHERSCAN_INTERVAL_MS` | 否 | Etherscan 调用间隔，默认 350 |
+| `MAX_CONCURRENT` | 否 | Solana 并发上限，默认 1 |
+| `SCAN_INTERVAL_MS` | 否 | Solana 请求间隔，默认 3000 |
+| `ETH_TOKENS` / `SOL_TOKENS` | 是（daemon） | 代币合约/mint，格式 `SYMBOL=ADDR,SYMBOL=ADDR` |
 
-```env
-# Tatum API Key（EVM 聚合余额）
-TATUM_API_KEY=your_key_here
+## 使用
 
-# Helius RPC URL（Solana）
-HELIUS_RPC_URL=https://mainnet.helius-rpc.com/?api-key=your_key_here
-
-# Notion
-NOTION_API_KEY=secret_xxx
-NOTION_DATABASE_ID=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-
-# 扫描参数（可选，不填用默认值）
-SCAN_DEPTH=10           # 每条助记词派生的地址数量
-THRESHOLD_USD=10.0      # 余额阈值，>= 此值才写入 Notion
-```
-
-## 使用方法
-
-### 准备助记词文件
-
-每行一条 12 词助记词（空格分隔），文件需设为 `chmod 600`：
-
-```
-abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about
-zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo
-...
-```
-
-### 运行扫描
+### CLI 扫描
 
 ```bash
-# 基本用法
 node dist/cli.js --mnemonic-file ./mnemonics.txt
-
-# 指定链和深度
-node dist/cli.js --mnemonic-file ./mnemonics.txt --chains ethereum,bsc,solana --depth 10
-
-# 指定阈值
-node dist/cli.js --mnemonic-file ./mnemonics.txt --threshold 10.0
-
-# 跳过本地文件，仅写 Notion
-node dist/cli.js --mnemonic-file ./mnemonics.txt --notion-only
+node dist/cli.js --mnemonic-file ./mnemonics.txt --chains ethereum,solana --depth 5
+node dist/cli.js --mnemonic-file ./mnemonics.txt --threshold 5.0
 ```
 
-### 输出
+结果写入：
 
-- JSON: `results/20250101_120000_scan_results.json`
-- CSV: `results/20250101_120000_scan_results.csv`
-- Notion: 自动写入数据库（总估值 >= $10 才写入）
+- `results/<时间戳>_scan_results.jsonl`（逐条实时追加）
+- `results/<时间戳>_scan_results.csv`（扫描结束后汇总）
+
+### Daemon（持续扫描）
+
+```bash
+node dist/scanner-daemon.js
+```
+
+内置常量：随机助记词 2,000 条/天 + 暴力补全 ~19,800 条/天，Etherscan 日上限 90,000 次调用，阈值 $5。命中结果写 `found_wallets.txt`（含完整助记词，已被 .gitignore 覆盖，严禁提交）。
+
+### 统计报告
+
+```bash
+bash update-stats.sh   # 从 /var/log/wallet_scanner.log 解析最近一次运行，生成 wallet_scanner/stats.md
+```
 
 ## 安全注意事项
 
-1. **助记词文件权限**：设置为仅所有者可读（`chmod 600 mnemonics.txt`）
-2. **.env 文件权限**：同上
-3. **不要将助记词明文写入日志**
-4. **建议禁用 swap**：防止内存数据被换页到磁盘
-5. **定期检查**：查看 `failed_notion_writes.jsonl` 是否有写入失败的条目
-
-## 目录结构
-
-```
-wallet_scanner/
-├── src/                  # TypeScript 源码
-├── dist/                 # 编译产物（node 直接运行）
-├── tests/                # vitest 单元测试
-├── config.yaml           # 配置文件
-├── .env.example          # 环境变量模板
-├── deploy.sh             # VPS 部署脚本
-├── package.json
-├── package-lock.json
-└── README.md
-```
+1. **助记词文件权限**：`chmod 600 mnemonics.txt`
+2. **不要提交扫描产物**：`found_wallets.txt`、`bruteforce_mnemonics.txt` 已在 `.gitignore`，`git status` 里出现它们说明忽略规则失效
+3. **日志不含完整助记词**：daemon 的 FOUND 日志只打印前 40 字符
 
 ## 故障排除
 
-- **Tatum/Helius 限流**：降低 `max_concurrent` 或增加 `scan_interval_ms`
-- **Notion 写入失败**：检查 `failed_notion_writes.jsonl`，手动补录
-- **内存超限**：减少 `SCAN_DEPTH` 或批次大小
+- **Etherscan 限流**：调高 `ETHERSCAN_INTERVAL_MS`（daemon 固定 370ms）
+- **API 返回 status=0**：余额按 0 处理并打 warning，检查 key 与日配额
+- **daemon 起不来**：检查 `.env` 是否缺 `ETH_TOKENS`/`SOL_TOKENS`（daemon 强制要求）

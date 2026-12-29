@@ -8,9 +8,6 @@ import type { Chain, Config, TokenConfig } from "./types.js";
 const ETHERSCAN_API_KEY_ENV = "ETHERSCAN_API_KEY";
 const HELIUS_RPC_URL_ENV = "HELIUS_RPC_URL";
 
-const NOTION_API_KEY_ENV = "NOTION_API_KEY";
-const NOTION_DATABASE_ID_ENV = "NOTION_DATABASE_ID";
-
 const DEPTH_ENV_KEY = "SCAN_DEPTH";
 const THRESHOLD_USD_ENV_KEY = "THRESHOLD_USD";
 const MAX_CONCURRENT_ENV_KEY = "MAX_CONCURRENT";
@@ -79,7 +76,6 @@ const findConfigYaml = (configPath?: string): string | undefined => {
   }
 
   const candidates = [
-    path.join(path.dirname(new URL(import.meta.url).pathname), "..", "config.yaml"),
     path.join(process.cwd(), "config.yaml")
   ];
 
@@ -191,8 +187,6 @@ export const loadConfig = (input: LoadConfigInput = {}): Config => {
 
   const etherscanApiKey = loadRequiredEnv(ETHERSCAN_API_KEY_ENV);
   const heliusRpcUrl = loadRequiredEnv(HELIUS_RPC_URL_ENV);
-  const notionApiKey = loadRequiredEnv(NOTION_API_KEY_ENV);
-  const notionDatabaseId = loadRequiredEnv(NOTION_DATABASE_ID_ENV);
 
   const enabledChains = loadEnabledChains();
   const finalChains = resolveOverride<Chain[]>(
@@ -211,8 +205,6 @@ export const loadConfig = (input: LoadConfigInput = {}): Config => {
   return {
     etherscanApiKey,
     heliusRpcUrl,
-    notionApiKey,
-    notionDatabaseId,
     chains: finalChains,
     depth: resolveOverride(envDepth, y.depth, input.depth, DEFAULT_DEPTH),
     outputDir: resolveOverride(undefined, y.output_dir, input.outputDir, DEFAULT_OUTPUT_DIR),

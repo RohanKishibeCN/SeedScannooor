@@ -25,6 +25,15 @@ fmt_dur() {
   printf "%02d:%02d:%02d" $((diff/3600)) $(((diff%3600)/60)) $((diff%60))
 }
 
+# 数值哨兵：空值/非数字统一回落默认值，保证后续 $(( )) 算术不会因 "-" 崩溃
+int_or() {
+  local v="${1:-}" d="${2:-0}"
+  case "${v}" in
+    ''|*[!0-9]*) echo "${d}" ;;
+    *) echo "${v}" ;;
+  esac
+}
+
 env_get() {
   local k="$1"
   if [ -f "${SCRIPT_DIR}/.env" ]; then
@@ -111,7 +120,7 @@ if is_iso_utc "${start_candidate}"; then start_utc="${start_candidate}"; else st
 if is_iso_utc "${end_candidate}"; then end_utc="${end_candidate}"; else end_utc="${RUN_ID}"; fi
 
 if [ -z "${EXIT_CODE}" ]; then
-  EXIT_CODE="$(echo "${end_line}" | sed -n 's/.*exit_code=\([0-9]\+\).*/\1/p' || true)"
+  EXIT_CODE="$(echo "${end_line}" | sed -E -n 's/.*exit_code=([0-9]+).*/\1/p' || true)"
 fi
 
 status="RUNNING"
@@ -134,8 +143,11 @@ if [ -f "${MNEMONICS_FILE}" ]; then
   if [ -z "${mn_hash}" ]; then mn_hash="-"; fi
 fi
 
-loaded_mnemonics="$(grep -E "Loaded [0-9]+ mnemonics" "${tmp_run_block}" | tail -n 1 | sed -n 's/Loaded \([0-9]\+\) mnemonics/\1/p' || true)"
+# 报告展示仍可用 "-"，算术一律走 int_or 归一后的值
+# BSD sed 不支持 BRE 的 \+，统一用 sed -E 的 +；否则提取恒为空，统计永远回落 "-"
+loaded_mnemonics="$(grep -E "Loaded [0-9]+ mnemonics" "${tmp_run_block}" | tail -n 1 | sed -E -n 's/Loaded ([0-9]+) mnemonics/\1/p' || true)"
 if [ -z "${loaded_mnemonics}" ]; then loaded_mnemonics="-"; fi
+loaded_mnemonics_n="$(int_or "${loaded_mnemonics}" 0)"
 
 total_scanned="$(grep -E "^Total mnemonics scanned:" "${tmp_run_block}" | tail -n 1 | awk '{print $4}' || true)"
 if [ -z "${total_scanned}" ]; then total_scanned="-"; fi
@@ -144,8 +156,8 @@ passed_threshold="$(grep -E "^Passed threshold:" "${tmp_run_block}" | tail -n 1 
 if [ -z "${passed_threshold}" ]; then passed_threshold="-"; fi
 
 pass_rate="-"
-if [ "${loaded_mnemonics}" != "-" ] && [ "${passed_threshold}" != "-" ] && [ "${loaded_mnemonics}" != "0" ]; then
-  pass_rate="$(awk -v p="${passed_threshold}" -v t="${loaded_mnemonics}" 'BEGIN{printf "%.3f%%", (p/t)*100}')"
+if [ "${loaded_mnemonics_n}" -gt 0 ] && [ "${passed_threshold}" != "-" ]; then
+  pass_rate="$(awk -v p="${passed_threshold}" -v t="${loaded_mnemonics_n}" 'BEGIN{printf "%.3f%%", (p/t)*100}')"
 fi
 
 jsonl_path="$(grep -E "^JSONL output:" "${tmp_run_block}" | tail -n 1 | sed -n 's/^JSONL output:[[:space:]]*//p' || true)"
@@ -160,16 +172,6 @@ fi
 
 if [ -n "${jsonl_path}" ]; then jsonl_path="${jsonl_path#${REPO_DIR}/}"; else jsonl_path="-"; fi
 if [ -n "${csv_path}" ]; then csv_path="${csv_path#${REPO_DIR}/}"; else csv_path="-"; fi
-
-notion_enabled="false"; notion_success="-"; notion_failed="-"
-notion_line="$(grep -E "^Notion written:" "${tmp_run_block}" | tail -n 1 || true)"
-if [ -n "${notion_line}" ]; then
-  notion_enabled="true"
-  notion_success="$(echo "${notion_line}" | sed -n 's/^Notion written: \([0-9]\+\) pages.*/\1/p' || true)"
-  notion_failed="$(echo "${notion_line}" | sed -n 's/^Notion written: [0-9]\+ pages (\([0-9]\+\) failed).*/\1/p' || true)"
-  if [ -z "${notion_success}" ]; then notion_success="-"; fi
-  if [ -z "${notion_failed}" ]; then notion_failed="-"; fi
-fi
 
 error_unhandled="$(grep -E "Error:" "${tmp_run_block}" | tail -n 1 | sed -n 's/^.*Error:[[:space:]]*//p' || true)"
 if [ -z "${error_unhandled}" ]; then error_unhandled="none"; fi
@@ -189,16 +191,16 @@ last_success_utc="$(echo "${last_success_run}" | awk '{print $2}' || true)"
 if is_iso_utc "${last_success_candidate}"; then last_success_utc="${last_success_candidate}"; fi
 if [ -z "${last_success_utc}" ]; then last_success_utc="-"; fi
 
-depth="$(env_get SCAN_DEPTH)"; if [ -z "${depth}" ]; then depth="5"; fi
+depth="$(int_or "$(env_get SCAN_DEPTH)" 5)"
 threshold="$(env_get THRESHOLD_USD)"; if [ -z "${threshold}" ]; then threshold="5.0"; fi
-max_conc="$(env_get MAX_CONCURRENT)"; if [ -z "${max_conc}" ]; then max_conc="1"; fi
-interval_ms="$(env_get SCAN_INTERVAL_MS)"; if [ -z "${interval_ms}" ]; then interval_ms="3000"; fi
-etherscan_interval="$(env_get ETHERSCAN_INTERVAL_MS)"; if [ -z "${etherscan_interval}" ]; then etherscan_interval="350"; fi
+max_conc="$(int_or "$(env_get MAX_CONCURRENT)" 1)"
+interval_ms="$(int_or "$(env_get SCAN_INTERVAL_MS)" 3000)"
+etherscan_interval="$(int_or "$(env_get ETHERSCAN_INTERVAL_MS)" 350)"
 chains="$(detect_chains)"
 eth_tokens="$(detect_eth_tokens)"
 sol_tokens="$(detect_sol_tokens)"
 
-etherscan_total=$((loaded_mnemonics * depth * 2 + (loaded_mnemonics * depth + 19) / 20))
+etherscan_total=$((loaded_mnemonics_n * depth * 2 + (loaded_mnemonics_n * depth + 19) / 20))
 if [ "${etherscan_total}" -le 0 ] 2>/dev/null; then etherscan_total=0; fi
 
 # Calculate duration in seconds for the front matter
@@ -225,8 +227,8 @@ stats_path="${SCRIPT_DIR}/stats.md"
   echo "chains: [${chains}]"
   echo "eth_tokens: [${eth_tokens}]"
   echo "sol_tokens: [${sol_tokens}]"
-  echo "total_addresses_ethereum: $((loaded_mnemonics * depth))"
-  echo "total_addresses_solana: $((loaded_mnemonics * depth))"
+  echo "total_addresses_ethereum: $((loaded_mnemonics_n * depth))"
+  echo "total_addresses_solana: $((loaded_mnemonics_n * depth))"
   echo "etherscan_calls: ${etherscan_total}"
   echo "etherscan_calls_limit: 100000"
   if [ "${etherscan_total}" -gt 0 ] 2>/dev/null; then
@@ -234,8 +236,6 @@ stats_path="${SCRIPT_DIR}/stats.md"
   else
     echo "etherscan_rate_percent: 0"
   fi
-  echo "notion_pages_written: ${notion_success}"
-  echo "notion_failed: ${notion_failed}"
   echo "passed_threshold: ${passed_threshold}"
   echo "errors: []"
   echo "---"
@@ -267,12 +267,10 @@ stats_path="${SCRIPT_DIR}/stats.md"
   echo "## Results"
   echo "| Metric | Value |"
   echo "|-------|-------|"
-  echo "| Derived Addresses (ETH) | $((loaded_mnemonics * depth)) |"
-  echo "| Derived Addresses (SOL) | $((loaded_mnemonics * depth)) |"
+  echo "| Derived Addresses (ETH) | $((loaded_mnemonics_n * depth)) |"
+  echo "| Derived Addresses (SOL) | $((loaded_mnemonics_n * depth)) |"
   echo "| Passed Threshold | ${passed_threshold} |"
   echo "| Pass Rate | ${pass_rate} |"
-  echo "| Notion Written | ${notion_success} pages |"
-  echo "| Notion Failed | ${notion_failed} |"
   echo
   echo "## Output Files"
   echo "- JSONL: \`${jsonl_path}\`"

@@ -25,7 +25,7 @@ import type { Chain, EvmAddressBalance, SolanaAddressBalance } from "./types.js"
 // ── 核心参数 ──
 const BATCH_SIZE = 10;                        // 每批 10 条助记词
 const DEPTH = 2;                               // depth=2（ETH+SOL 各2地址）
-const THRESHOLD_USD = 5.0;                     // 找到记录阈值 >$5（不受 config.yaml 影响）
+const THRESHOLD_USD = 5.0;                     // 找到记录阈值 >$5（daemon 内置常量）
 const ETHERSCAN_INTERVAL = 370;              // Etherscan 调用间隔（10% 余量）
 const DAILY_LIMIT = 90_000;                  // 每日调用上限（10% 余量）
 const MAX_RANDOM_DAILY = 2_000;             // 每天随机助记词上限

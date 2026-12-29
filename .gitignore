@@ -8,5 +8,10 @@ wallet_scanner/node_modules/
 wallet_scanner/dist/
 wallet_scanner/results/
 wallet_scanner/results_test/
-wallet_scanner/failed_notion_writes.jsonl
+wallet_scanner/brute_results/
 
+# 扫描产物：包含完整助记词，严禁提交
+found_wallets.txt
+bruteforce_mnemonics.txt
+daemon_status.json
+scanner_daemon.pid

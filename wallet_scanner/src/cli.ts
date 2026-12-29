@@ -8,46 +8,15 @@ import { loadConfig } from "./config.js";
 import { scanEvmAddresses } from "./evm.js";
 import { calculateTotalUsd, getPrices, shouldKeep } from "./filter.js";
 import { deriveAddresses, loadMnemonics } from "./mnemonic.js";
-import { batchWriteToNotion } from "./notion.js";
 import { aggregateResults, formatFilename, getTimestamp, writeCsvOutput } from "./output.js";
 import { scanSolanaAddresses } from "./solana.js";
-import type { AggregatedResult, Chain, NotionPageData } from "./types.js";
+import type { AggregatedResult, Chain } from "./types.js";
 import { ShutdownFlag } from "./utils.js";
 
 const parseChains = (chainsInput?: string): Chain[] | undefined => {
   if (!chainsInput) return undefined;
   const parts = chainsInput.split(",").map((c) => c.trim()).filter(Boolean);
   return parts as Chain[];
-};
-
-const buildNotionPages = (
-  allAddresses: Record<string, any[]>,
-  totalUsd: number,
-  mnemonicIndex: number,
-  snapshotTime: string
-): NotionPageData[] => {
-  const pages: NotionPageData[] = [];
-
-  for (const [chain, addrList] of Object.entries(allAddresses)) {
-    const chainName = chain.toLowerCase() as Chain;
-    for (const addrInfo of addrList) {
-      const nativeBalance =
-        chainName === "solana" ? (addrInfo.sol ?? 0.0) : (addrInfo.native_balance ?? 0.0);
-
-      pages.push({
-        mnemonic_index: mnemonicIndex,
-        chain: chainName,
-        address: addrInfo.address ?? "",
-        native_balance: nativeBalance,
-        usdt: addrInfo.usdt ?? 0.0,
-        usdc: addrInfo.usdc ?? 0.0,
-        total_usd: totalUsd,
-        snapshot_time: snapshotTime
-      });
-    }
-  }
-
-  return pages;
 };
 
 const scanMnemonic = async (
@@ -117,10 +86,6 @@ const scanMnemonic = async (
   }
 
   const totalUsd = calculateTotalUsd(flat, prices);
-  if (!shouldKeep(totalUsd, thresholdUsd)) {
-    return { allAddresses, totalUsd };
-  }
-
   return { allAddresses, totalUsd };
 };
 
@@ -134,8 +99,7 @@ const main = async (): Promise<void> => {
     .option("--chains <chains>", "comma-separated chains to scan, e.g. ethereum,bsc,solana")
     .option("--depth <number>", "derivation depth (default from .env SCAN_DEPTH)", (v) => Number.parseInt(v, 10))
     .option("--output-dir <path>", "output directory (default ./results)", "./results")
-    .option("--threshold <number>", "USD threshold (default from .env THRESHOLD_USD)", (v) => Number.parseFloat(v))
-    .option("--notion-only", "write to Notion only (skip local file output)", false);
+    .option("--threshold <number>", "USD threshold (default from .env THRESHOLD_USD)", (v) => Number.parseFloat(v));
 
   program.parse(process.argv);
   const opts = program.opts<{
@@ -145,7 +109,6 @@ const main = async (): Promise<void> => {
     depth?: number;
     outputDir: string;
     threshold?: number;
-    notionOnly: boolean;
   }>();
 
   const chains = parseChains(opts.chains);
@@ -196,7 +159,6 @@ const main = async (): Promise<void> => {
 
   const jsonlPath = path.join(cfg.outputDir, `${formatFilename()}_scan_results.jsonl`);
 
-  const notionPages: NotionPageData[] = [];
   let passedCount = 0;
 
   const isTty = Boolean(process.stdout.isTTY);
@@ -253,10 +215,6 @@ const main = async (): Promise<void> => {
       // Immediate JSONL write
       const jsonlLine = JSON.stringify(aggregated) + "\n";
       fs.appendFileSync(jsonlPath, jsonlLine, "utf-8");
-
-      if (opts.notionOnly) {
-        notionPages.push(...buildNotionPages(allAddresses, totalUsd, lineNum, snapshotTime));
-      }
     }
   }
 
@@ -264,47 +222,30 @@ const main = async (): Promise<void> => {
     bar.stop();
   }
 
-  // Notion batch write
-  if (notionPages.length > 0) {
-    console.log("\nWriting to Notion...");
-    const { success, failed } = await batchWriteToNotion(
-      cfg.notionApiKey,
-      cfg.notionDatabaseId,
-      notionPages,
-      "failed_notion_writes.jsonl",
-      cfg.maxConcurrent
-    );
-    console.log(`Notion written: ${success} pages (${failed} failed)`);
-  }
-
   // Final output
   const scanTimeStr = getTimestamp();
   let csvPath: string | undefined;
 
-  if (!opts.notionOnly) {
-    const results: AggregatedResult[] = [];
+  const results: AggregatedResult[] = [];
 
-    // Read back from JSONL for CSV output
-    try {
-      const jsonlContent = fs.readFileSync(jsonlPath, "utf-8");
-      const lines = jsonlContent.split("\n").filter(Boolean);
-      for (const line of lines) {
-        try {
-          results.push(JSON.parse(line));
-        } catch {
-          // skip malformed lines
-        }
+  // Read back from JSONL for CSV output
+  try {
+    const jsonlContent = fs.readFileSync(jsonlPath, "utf-8");
+    const lines = jsonlContent.split("\n").filter(Boolean);
+    for (const line of lines) {
+      try {
+        results.push(JSON.parse(line));
+      } catch {
+        // skip malformed lines
       }
-    } catch {
-      // jsonl file might not exist
     }
-
-    if (results.length > 0) {
-      csvPath = writeCsvOutput(cfg.outputDir, results, scanTimeStr);
-    }
+  } catch {
+    // jsonl file might not exist
   }
 
-  const totalScanned = opts.notionOnly ? passedCount : 0;
+  if (results.length > 0) {
+    csvPath = writeCsvOutput(cfg.outputDir, results, scanTimeStr);
+  }
 
   console.log("\nScan complete!");
   console.log(`Total mnemonics scanned: ${mnemonics.length}`);
