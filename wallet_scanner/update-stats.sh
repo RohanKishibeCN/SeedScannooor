@@ -282,10 +282,21 @@ stats_path="${SCRIPT_DIR}/stats.md"
   echo "- Other: ${other_err}"
 } > "${stats_path}"
 
-# Push stats.md to GitHub
-if command -v git >/dev/null 2>&1 && [ -d "${REPO_DIR}/.git" ]; then
+# 只有显式设置 PUSH_STATS=1（或 true/yes）时才自动提交并推送 stats.md。
+# 防止本地调试、手动重算统计时误往主干提交数据。
+case "${PUSH_STATS:-0}" in
+  1|true|yes|TRUE|YES) push_stats=1 ;;
+  *) push_stats=0 ;;
+esac
+
+if [ "${push_stats}" = "1" ] && command -v git >/dev/null 2>&1 \
+   && git -C "${REPO_DIR}" rev-parse --git-dir >/dev/null 2>&1; then
   cd "${REPO_DIR}"
   git add wallet_scanner/stats.md 2>/dev/null || true
-  git diff --staged --quiet 2>/dev/null || \
-    (git commit -m "Update stats - $(date -u +'%Y-%m-%d %H:%M:%S')" && git push) 2>/dev/null || true
+  if ! git diff --staged --quiet 2>/dev/null; then
+    if git commit -m "Update stats - $(date -u +'%Y-%m-%d %H:%M:%S')" >/dev/null 2>&1; then
+      git push origin HEAD >/dev/null 2>&1 || \
+        echo "update-stats: git push failed, stats.md only committed locally" >&2
+    fi
+  fi
 fi

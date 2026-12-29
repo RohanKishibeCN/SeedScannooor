@@ -29,6 +29,6 @@ set -e
 
 echo "WALLET_SCANNER_RUN_END ${RUN_ID} $(date -u +%Y-%m-%dT%H:%M:%SZ) exit_code=${RC}" >> "$LOG_FILE"
 
-LOG_FILE="$LOG_FILE" MNEMONICS_FILE="$MNEMONIC_FILE" "$PROJECT_DIR/update-stats.sh" "$RUN_ID" >> "$LOG_FILE" 2>&1
+LOG_FILE="$LOG_FILE" MNEMONICS_FILE="$MNEMONIC_FILE" PUSH_STATS=1 "$PROJECT_DIR/update-stats.sh" "$RUN_ID" >> "$LOG_FILE" 2>&1
 
 exit 0

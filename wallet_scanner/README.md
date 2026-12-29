@@ -66,7 +66,11 @@ node dist/scanner-daemon.js
 ### 统计报告
 
 ```bash
-bash update-stats.sh   # 从 /var/log/wallet_scanner.log 解析最近一次运行，生成 wallet_scanner/stats.md
+# 默认只生成本地 stats.md，不会自动 git commit/push（避免调试污染主干）
+bash update-stats.sh
+
+# 如需自动提交并推送到 GitHub（cron 已默认带上 PUSH_STATS=1）：
+PUSH_STATS=1 bash update-stats.sh
 ```
 
 ## 安全注意事项
