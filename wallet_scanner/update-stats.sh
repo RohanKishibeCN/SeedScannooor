@@ -151,13 +151,14 @@ loaded_mnemonics_n="$(int_or "${loaded_mnemonics}" 0)"
 
 total_scanned="$(grep -E "^Total mnemonics scanned:" "${tmp_run_block}" | tail -n 1 | awk '{print $4}' || true)"
 if [ -z "${total_scanned}" ]; then total_scanned="-"; fi
+total_scanned_n="$(int_or "${total_scanned}" "${loaded_mnemonics_n}")"
 
 passed_threshold="$(grep -E "^Passed threshold:" "${tmp_run_block}" | tail -n 1 | awk '{print $3}' || true)"
 if [ -z "${passed_threshold}" ]; then passed_threshold="-"; fi
 
 pass_rate="-"
-if [ "${loaded_mnemonics_n}" -gt 0 ] && [ "${passed_threshold}" != "-" ]; then
-  pass_rate="$(awk -v p="${passed_threshold}" -v t="${loaded_mnemonics_n}" 'BEGIN{printf "%.3f%%", (p/t)*100}')"
+if [ "${total_scanned_n}" -gt 0 ] && [ "${passed_threshold}" != "-" ]; then
+  pass_rate="$(awk -v p="${passed_threshold}" -v t="${total_scanned_n}" 'BEGIN{printf "%.3f%%", (p/t)*100}')"
 fi
 
 jsonl_path="$(grep -E "^JSONL output:" "${tmp_run_block}" | tail -n 1 | sed -n 's/^JSONL output:[[:space:]]*//p' || true)"
@@ -179,11 +180,6 @@ if [ -z "${error_unhandled}" ]; then error_unhandled="none"; fi
 etherscan_400="$(grep -cE "status=400" "${tmp_run_block}" 2>/dev/null || true)"
 timeout_cnt="$(grep -cE "AbortError|timeout" "${tmp_run_block}" 2>/dev/null || true)"
 other_err="$(grep -cE "status=4[0-9]{2}|status=5[0-9]{2}" "${tmp_run_block}" 2>/dev/null || true)"
-
-total_runs="0"
-if [ -f "${LOG_FILE}" ]; then
-  total_runs="$(grep -cE "^WALLET_SCANNER_RUN_END " "${LOG_FILE}" 2>/dev/null || echo "0")"
-fi
 
 last_success_run="$(grep -E "^WALLET_SCANNER_RUN_END .* exit_code=0" "${LOG_FILE}" | tail -n 1 || true)"
 last_success_candidate="$(echo "${last_success_run}" | awk '{print $3}' || true)"

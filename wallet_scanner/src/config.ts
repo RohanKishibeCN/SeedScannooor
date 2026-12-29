@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
-import yaml from "js-yaml";
 import dotenv from "dotenv";
 import type { Chain, Config, TokenConfig } from "./types.js";
 
@@ -43,16 +42,6 @@ const ALL_SUPPORTED_CHAINS: Chain[] = [
   "solana"
 ];
 
-type YamlConfig = Partial<{
-  chains: Chain[];
-  depth: number;
-  output_dir: string;
-  threshold_usd: number;
-  max_concurrent: number;
-  scan_interval_ms: number;
-  etherscan_interval_ms: number;
-}>;
-
 const parseEnabled = (value: string | undefined): boolean => {
   const v = (value ?? "").toLowerCase();
   return v === "1" || v === "true" || v === "yes" || v === "on";
@@ -70,50 +59,13 @@ const loadEnvFiles = (): void => {
   }
 };
 
-const findConfigYaml = (configPath?: string): string | undefined => {
-  if (configPath) {
-    return configPath;
-  }
-
-  const candidates = [
-    path.join(process.cwd(), "config.yaml")
-  ];
-
-  for (const p of candidates) {
-    if (fs.existsSync(p)) {
-      return p;
-    }
-  }
-  return undefined;
-};
-
-const loadYamlConfig = (configPath?: string): YamlConfig => {
-  const yamlPath = findConfigYaml(configPath);
-  if (!yamlPath) {
-    return {};
-  }
-
-  try {
-    const content = fs.readFileSync(yamlPath, "utf-8");
-    const parsed = yaml.load(content);
-    if (!parsed || typeof parsed !== "object") {
-      return {};
-    }
-    return parsed as YamlConfig;
-  } catch (e) {
-    throw new Error(`Failed to parse config.yaml: ${String(e)}`);
-  }
-};
-
 const resolveOverride = <T>(
   envValue: T | undefined,
-  yamlValue: T | undefined,
   cliValue: T | undefined,
   defaultValue: T
 ): T => {
   if (cliValue !== undefined) return cliValue;
   if (envValue !== undefined) return envValue;
-  if (yamlValue !== undefined) return yamlValue;
   return defaultValue;
 };
 
@@ -172,7 +124,6 @@ const parseTokens = (raw: string | undefined): TokenConfig[] => {
 };
 
 export interface LoadConfigInput {
-  configPath?: string;
   chains?: Chain[];
   depth?: number;
   outputDir?: string;
@@ -183,18 +134,12 @@ export interface LoadConfigInput {
 
 export const loadConfig = (input: LoadConfigInput = {}): Config => {
   loadEnvFiles();
-  const y = loadYamlConfig(input.configPath);
 
   const etherscanApiKey = loadRequiredEnv(ETHERSCAN_API_KEY_ENV);
   const heliusRpcUrl = loadRequiredEnv(HELIUS_RPC_URL_ENV);
 
   const enabledChains = loadEnabledChains();
-  const finalChains = resolveOverride<Chain[]>(
-    undefined,
-    y.chains,
-    input.chains,
-    enabledChains
-  );
+  const finalChains = resolveOverride<Chain[]>(undefined, input.chains, enabledChains);
 
   const envDepth = loadOptionalInt(DEPTH_ENV_KEY);
   const envThresholdUsd = loadOptionalFloat(THRESHOLD_USD_ENV_KEY);
@@ -206,12 +151,12 @@ export const loadConfig = (input: LoadConfigInput = {}): Config => {
     etherscanApiKey,
     heliusRpcUrl,
     chains: finalChains,
-    depth: resolveOverride(envDepth, y.depth, input.depth, DEFAULT_DEPTH),
-    outputDir: resolveOverride(undefined, y.output_dir, input.outputDir, DEFAULT_OUTPUT_DIR),
-    thresholdUsd: resolveOverride(envThresholdUsd, y.threshold_usd, input.thresholdUsd, DEFAULT_THRESHOLD_USD),
-    maxConcurrent: resolveOverride(envMaxConcurrent, y.max_concurrent, input.maxConcurrent, DEFAULT_MAX_CONCURRENT),
-    scanIntervalMs: resolveOverride(envScanIntervalMs, y.scan_interval_ms, input.scanIntervalMs, DEFAULT_SCAN_INTERVAL_MS),
-    etherscanIntervalMs: resolveOverride(envEtherscanIntervalMs, y.etherscan_interval_ms, undefined, DEFAULT_ETHERSCAN_INTERVAL_MS),
+    depth: resolveOverride(envDepth, input.depth, DEFAULT_DEPTH),
+    outputDir: resolveOverride(undefined, input.outputDir, DEFAULT_OUTPUT_DIR),
+    thresholdUsd: resolveOverride(envThresholdUsd, input.thresholdUsd, DEFAULT_THRESHOLD_USD),
+    maxConcurrent: resolveOverride(envMaxConcurrent, input.maxConcurrent, DEFAULT_MAX_CONCURRENT),
+    scanIntervalMs: resolveOverride(envScanIntervalMs, input.scanIntervalMs, DEFAULT_SCAN_INTERVAL_MS),
+    etherscanIntervalMs: resolveOverride(envEtherscanIntervalMs, undefined, DEFAULT_ETHERSCAN_INTERVAL_MS),
     ethTokens: parseTokens(process.env[ETH_TOKENS_ENV_KEY]),
     solTokens: parseTokens(process.env[SOL_TOKENS_ENV_KEY]),
   };

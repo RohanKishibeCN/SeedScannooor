@@ -32,11 +32,6 @@ REPO_DIR="$(dirname "$SCRIPT_DIR")"
 MNEMONIC_FILE="$REPO_DIR/mnemonics.txt"
 PROJECT_DIR="$SCRIPT_DIR"
 
-if [ ! -d "$REPO_DIR" ]; then
-    echo "  克隆私有仓库到 $REPO_DIR ..."
-    git clone https://github.com/RohanKishibeCN/SeedScannooor.git "$REPO_DIR"
-fi
-
 cd "$REPO_DIR"
 echo "  拉取最新代码..."
 git pull
@@ -99,20 +94,7 @@ cat > "$CRON_FILE" << CRONEOF
 # 每次执行前自动拉取最新助记词文件（git pull）
 SHELL=/bin/bash
 PATH=/usr/local/bin:/usr/bin:/bin
-5 6 * * * root \
-  bash -lc 'set -e; \
-    cd ${REPO_DIR} && git pull --quiet; \
-    cd ${PROJECT_DIR} && npm ci --no-audit --no-fund >/dev/null 2>&1 && npm run build >/dev/null 2>&1; \
-    chmod +x ${PROJECT_DIR}/update-stats.sh 2>/dev/null || true; \
-    RUN_ID=$(date -u +%Y-%m-%dT%H:%M:%SZ); \
-    echo "WALLET_SCANNER_RUN_START ${RUN_ID} $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> /var/log/wallet_scanner.log; \
-    set +e; \
-    node dist/cli.js --mnemonic-file ${MNEMONIC_FILE} >> /var/log/wallet_scanner.log 2>&1; \
-    RC=$?; \
-    set -e; \
-    echo "WALLET_SCANNER_RUN_END ${RUN_ID} $(date -u +%Y-%m-%dT%H:%M:%SZ) exit_code=${RC}" >> /var/log/wallet_scanner.log; \
-    LOG_FILE=/var/log/wallet_scanner.log MNEMONICS_FILE=${MNEMONIC_FILE} ${PROJECT_DIR}/update-stats.sh ${RUN_ID} >> /var/log/wallet_scanner.log 2>&1; \
-    exit 0'
+5 6 * * * root ${PROJECT_DIR}/cron-runner.sh
 CRONEOF
 
 chmod 644 "$CRON_FILE"

@@ -95,7 +95,6 @@ const main = async (): Promise<void> => {
     .name("wallet-scanner")
     .description("Wallet Scanner - scan crypto wallet balances")
     .requiredOption("--mnemonic-file <path>", "path to mnemonic file (one per line)")
-    .option("--config <path>", "YAML config file path (optional)")
     .option("--chains <chains>", "comma-separated chains to scan, e.g. ethereum,bsc,solana")
     .option("--depth <number>", "derivation depth (default from .env SCAN_DEPTH)", (v) => Number.parseInt(v, 10))
     .option("--output-dir <path>", "output directory (default ./results)", "./results")
@@ -104,7 +103,6 @@ const main = async (): Promise<void> => {
   program.parse(process.argv);
   const opts = program.opts<{
     mnemonicFile: string;
-    config?: string;
     chains?: string;
     depth?: number;
     outputDir: string;
@@ -114,7 +112,6 @@ const main = async (): Promise<void> => {
   const chains = parseChains(opts.chains);
 
   const cfg = loadConfig({
-    configPath: opts.config,
     chains,
     depth: Number.isFinite(opts.depth as any) ? opts.depth : undefined,
     outputDir: opts.outputDir,
@@ -159,6 +156,7 @@ const main = async (): Promise<void> => {
 
   const jsonlPath = path.join(cfg.outputDir, `${formatFilename()}_scan_results.jsonl`);
 
+  let scannedCount = 0;
   let passedCount = 0;
 
   const isTty = Boolean(process.stdout.isTTY);
@@ -201,6 +199,7 @@ const main = async (): Promise<void> => {
       shutdown
     );
 
+    scannedCount += 1;
     if (!scanResult) continue;
     const { allAddresses, totalUsd } = scanResult;
 
@@ -248,7 +247,7 @@ const main = async (): Promise<void> => {
   }
 
   console.log("\nScan complete!");
-  console.log(`Total mnemonics scanned: ${mnemonics.length}`);
+  console.log(`Total mnemonics scanned: ${scannedCount}`);
   console.log(`Passed threshold: ${passedCount}`);
   if (csvPath) console.log(`CSV output: ${csvPath}`);
   if (jsonlPath && fs.existsSync(jsonlPath)) console.log(`JSONL output: ${jsonlPath}`);
