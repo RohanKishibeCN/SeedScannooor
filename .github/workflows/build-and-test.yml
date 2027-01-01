@@ -10,9 +10,17 @@ on:
       - "wallet_scanner/**"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: build-and-test-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: wallet_scanner

@@ -312,9 +312,26 @@ if [ "${push_stats}" = "1" ] && command -v git >/dev/null 2>&1 \
   cd "${REPO_DIR}"
   git add wallet_scanner/stats.md 2>/dev/null || true
   if ! git diff --staged --quiet 2>/dev/null; then
+    push_branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo main)"
+    if [ "${push_branch}" = "HEAD" ]; then push_branch="main"; fi
     if git commit -m "Update stats - $(date -u +'%Y-%m-%d %H:%M:%S')" >/dev/null 2>&1; then
-      git push origin HEAD >/dev/null 2>&1 || \
+      pushed=0
+      # 远端若有并发提交（如每日 CI 推送），先 fetch + rebase 再 push，最多重试 3 次；
+      # rebase 冲突立即 abort，绝不留下 rebase 中间态
+      for _attempt in 1 2 3; do
+        if git push origin "HEAD:${push_branch}" >/dev/null 2>&1; then
+          pushed=1
+          break
+        fi
+        if ! git fetch origin "${push_branch}" >/dev/null 2>&1 || \
+           ! git rebase "origin/${push_branch}" >/dev/null 2>&1; then
+          git rebase --abort >/dev/null 2>&1 || true
+          break
+        fi
+      done
+      if [ "${pushed}" != "1" ]; then
         echo "update-stats: git push failed, stats.md only committed locally" >&2
+      fi
     fi
   fi
 fi

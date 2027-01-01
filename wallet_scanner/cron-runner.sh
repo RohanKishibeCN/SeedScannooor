@@ -27,8 +27,13 @@ echo "WALLET_SCANNER_RUN_START ${RUN_ID} $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$LO
 RC=0
 (
   cd "$REPO_DIR" || exit $?
-  # 用 --ff-only 避免 VPS 本地遗留统计提交与远端分叉时卡在 rebase 冲突中间态
-  git pull --ff-only --quiet || exit $?
+  # 本地可能有上次未推出去的 Update stats 提交，用 rebase 重放到最新远端；
+  # 若冲突则立即 rebase --abort，干净退出并记录 FAILED，不进入扫描
+  if ! git pull --rebase --autostash --quiet; then
+    git rebase --abort >/dev/null 2>&1 || true
+    echo "cron-runner: git pull --rebase failed, aborted cleanly" >&2
+    exit 1
+  fi
   cd "$PROJECT_DIR" || exit $?
   npm ci --no-audit --no-fund --loglevel=error || exit $?
   npm run build || exit $?
